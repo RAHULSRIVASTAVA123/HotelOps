@@ -6,6 +6,8 @@ import type { ServiceContext } from "./context";
 
 export interface AuditInput {
   action: string;
+  /** Target organisation, when it is not the actor's own (platform actions). */
+  orgId?: string;
   entity: string;
   entityId?: string | null;
   propertyId?: string | null;
@@ -45,7 +47,7 @@ function sanitise(value: Record<string, unknown> | null | undefined) {
  */
 export async function recordAudit(ctx: ServiceContext, input: AuditInput): Promise<void> {
   await ctx.db.insert(auditLogs).values({
-    orgId: ctx.actor.orgId,
+    orgId: input.orgId ?? ctx.actor.orgId,
     propertyId: input.propertyId ?? null,
     actorUserId: ctx.actor.userId,
     actorLabel: ctx.actor.label,
