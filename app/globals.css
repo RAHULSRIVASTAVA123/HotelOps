@@ -1,0 +1,328 @@
+@import "tailwindcss";
+
+/*
+ * Theme switching: tokens are declared once for light, overridden for dark.
+ * A visitor with no stored preference follows the operating system; the toggle
+ * writes data-theme on <html>, which wins over the media query. The attribute
+ * is rendered on the server from a cookie, so the first paint is already right.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --canvas: #f4f6f9;
+  --surface: #ffffff;
+  --surface-subtle: #fafbfc;
+  --surface-muted: #f0f3f7;
+  --surface-inverse: #141a23;
+
+  --border: #e2e7ee;
+  --border-strong: #c7cfdb;
+
+  --text: #101826;
+  --text-muted: #58636f;
+  --text-subtle: #7c8694;
+  --text-inverse: #f7f9fc;
+
+  --brand: #2d5bd7;
+  --brand-strong: #1f47b4;
+  --brand-soft: #eaf0fe;
+  --brand-border: #c3d3fb;
+  --brand-text: #1b3f9e;
+
+  --success: #0f7b4f;
+  --success-soft: #e4f6ec;
+  --success-border: #b6e3c9;
+
+  --warning: #8f5c00;
+  --warning-soft: #fdf3e0;
+  --warning-border: #f0d7a4;
+
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --danger-border: #f4c3bd;
+
+  --info: #0a6c96;
+  --info-soft: #e5f4fb;
+  --info-border: #b6dcee;
+
+  --neutral-soft: #eef1f5;
+  --neutral-border: #d6dce5;
+
+  --ring: #2d5bd7;
+  --shadow-ambient: 0 1px 2px rgb(16 24 38 / 0.06), 0 1px 3px rgb(16 24 38 / 0.04);
+  --shadow-raised: 0 4px 16px -4px rgb(16 24 38 / 0.12), 0 2px 6px -2px rgb(16 24 38 / 0.08);
+  --shadow-overlay: 0 24px 48px -12px rgb(16 24 38 / 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #0a0e14;
+    --surface: #121822;
+    --surface-subtle: #161d28;
+    --surface-muted: #1b2430;
+    --surface-inverse: #e7ecf3;
+
+    --border: #222c3a;
+    --border-strong: #35414f;
+
+    --text: #e7ecf3;
+    --text-muted: #9aa5b4;
+    --text-subtle: #76818f;
+    --text-inverse: #101826;
+
+    --brand: #7fa0f5;
+    --brand-strong: #a3bbf9;
+    --brand-soft: #17233c;
+    --brand-border: #2b3f66;
+    --brand-text: #b7c9fb;
+
+    --success: #58d79b;
+    --success-soft: #0d2a1e;
+    --success-border: #1d4833;
+
+    --warning: #eeb45c;
+    --warning-soft: #2a2010;
+    --warning-border: #4d3a18;
+
+    --danger: #ff8d82;
+    --danger-soft: #2c1413;
+    --danger-border: #52241f;
+
+    --info: #6cc2e8;
+    --info-soft: #0d2430;
+    --info-border: #1d3d4d;
+
+    --neutral-soft: #1b2430;
+    --neutral-border: #2a3443;
+
+    --ring: #7fa0f5;
+    --shadow-ambient: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-raised: 0 6px 20px -6px rgb(0 0 0 / 0.55);
+    --shadow-overlay: 0 24px 48px -12px rgb(0 0 0 / 0.7);
+  }
+}
+
+:root[data-theme="dark"] {
+  --canvas: #0a0e14;
+  --surface: #121822;
+  --surface-subtle: #161d28;
+  --surface-muted: #1b2430;
+  --surface-inverse: #e7ecf3;
+
+  --border: #222c3a;
+  --border-strong: #35414f;
+
+  --text: #e7ecf3;
+  --text-muted: #9aa5b4;
+  --text-subtle: #76818f;
+  --text-inverse: #101826;
+
+  --brand: #7fa0f5;
+  --brand-strong: #a3bbf9;
+  --brand-soft: #17233c;
+  --brand-border: #2b3f66;
+  --brand-text: #b7c9fb;
+
+  --success: #58d79b;
+  --success-soft: #0d2a1e;
+  --success-border: #1d4833;
+
+  --warning: #eeb45c;
+  --warning-soft: #2a2010;
+  --warning-border: #4d3a18;
+
+  --danger: #ff8d82;
+  --danger-soft: #2c1413;
+  --danger-border: #52241f;
+
+  --info: #6cc2e8;
+  --info-soft: #0d2430;
+  --info-border: #1d3d4d;
+
+  --neutral-soft: #1b2430;
+  --neutral-border: #2a3443;
+
+  --ring: #7fa0f5;
+  --shadow-ambient: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-raised: 0 6px 20px -6px rgb(0 0 0 / 0.55);
+  --shadow-overlay: 0 24px 48px -12px rgb(0 0 0 / 0.7);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-inverse: var(--surface-inverse);
+
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+
+  --color-ink: var(--text);
+  --color-ink-muted: var(--text-muted);
+  --color-ink-subtle: var(--text-subtle);
+  --color-ink-inverse: var(--text-inverse);
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-brand-text: var(--brand-text);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-border: var(--warning-border);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-border: var(--info-border);
+
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-border: var(--neutral-border);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 13px;
+  --radius-xl: 18px;
+
+  --shadow-ambient: var(--shadow-ambient);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-overlay: var(--shadow-overlay);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--text);
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+
+  /* One visible focus treatment everywhere, including for keyboard users on
+     custom controls (WCAG 2.2 AA). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background-color: var(--brand-soft);
+    color: var(--brand-text);
+  }
+
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  /* Inputs inherit the type scale so form rows line up with table rows. */
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  [disabled] {
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Visible only to screen readers, but focusable (used by the skip link). */
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .grid-dense-cards {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  }
+}
+
+/* Invoices and receipts are printed and filed, so the chrome is dropped and
+   the document is laid out for A4. */
+@media print {
+  :root {
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --text: #000000;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-plain {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  body {
+    background: #ffffff;
+    font-size: 11pt;
+  }
+
+  @page {
+    margin: 14mm;
+  }
+}
