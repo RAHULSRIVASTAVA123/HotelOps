@@ -47,13 +47,16 @@ export function PaymentForm({
   openInvoices,
   duesPaise,
   idempotencyKey,
+  residentOptions,
 }: {
-  residentId: string;
-  residentName: string;
+  residentId?: string;
+  residentName?: string;
   today: string;
   openInvoices: OpenInvoiceOption[];
   duesPaise: number;
   idempotencyKey: string;
+  /** When given, the form asks which resident paid instead of fixing one. */
+  residentOptions?: { id: string; name: string; code: string }[];
 }) {
   const [state, action] = useActionState(recordPaymentAction, idleForm);
   const modal = useModal();
@@ -70,12 +73,30 @@ export function PaymentForm({
       <Hidden values={{ residentId, idempotencyKey }} />
       <FormResult state={state} />
 
-      <p className="text-[0.8125rem] text-ink-muted">
-        Recording a receipt for <span className="font-medium text-ink">{residentName}</span>.
-        {duesPaise > 0
-          ? ` ${formatPaise(duesPaise)} is currently outstanding.`
-          : " There are no dues outstanding; anything received is held as an advance."}
-      </p>
+      {residentOptions ? (
+        <Select
+          label="Resident"
+          name="residentId"
+          required
+          defaultValue={state.values?.residentId}
+          hint="The receipt settles their oldest open invoice first."
+          error={state.fieldErrors?.residentId}
+        >
+          <option value="">Choose a resident…</option>
+          {residentOptions.map((resident) => (
+            <option key={resident.id} value={resident.id}>
+              {resident.name} · {resident.code}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <p className="text-[0.8125rem] text-ink-muted">
+          Recording a receipt for <span className="font-medium text-ink">{residentName}</span>.
+          {duesPaise > 0
+            ? ` ${formatPaise(duesPaise)} is currently outstanding.`
+            : " There are no dues outstanding; anything received is held as an advance."}
+        </p>
+      )}
 
       <FormRow>
         <AmountInput

@@ -1,7 +1,12 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+
+import { and, eq, isNull } from "drizzle-orm";
+
+import { sessions } from "@/lib/db/schema";
 
 import { getActor } from "@/lib/auth/context";
 import {
@@ -114,6 +119,28 @@ export async function signOutAction(): Promise<void> {
   jar.delete(PROPERTY_COOKIE);
 
   redirect("/login?signedOut=1");
+}
+
+/**
+ * Ends every other session for this account. Used after a shared device, or
+ * when someone suspects their password is known.
+ */
+export async function revokeOtherSessionsAction(): Promise<void> {
+  const actor = await getActor();
+  if (!actor) redirect("/login");
+
+  const db = await getDb();
+  const rows = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(and(eq(sessions.userId, actor.user.id), isNull(sessions.revokedAt)));
+
+  for (const row of rows) {
+    if (row.id === actor.sessionId) continue;
+    await revokeSession(db, row.id);
+  }
+
+  revalidatePath("/app/settings/sessions");
 }
 
 export async function switchOrganisationAction(formData: FormData): Promise<void> {
