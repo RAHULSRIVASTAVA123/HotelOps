@@ -69,6 +69,19 @@ export function formatPaiseForExport(paise: number): string {
   return (paise / PAISE_PER_RUPEE).toFixed(2);
 }
 
+/**
+ * ASCII-safe amount for PDFs: the standard PDF fonts cannot encode the rupee
+ * sign, so documents print "INR 9,000.00" rather than failing to render.
+ */
+export function formatPaiseAscii(paise: number): string {
+  const sign = paise < 0 ? "-" : "";
+  const absolute = Math.abs(paise);
+  const rupees = Math.floor(absolute / PAISE_PER_RUPEE);
+  const remainder = String(absolute % PAISE_PER_RUPEE).padStart(2, "0");
+  const grouped = new Intl.NumberFormat("en-IN").format(rupees);
+  return `${sign}INR ${grouped}.${remainder}`;
+}
+
 export function sumPaise(values: Iterable<number>): number {
   let total = 0;
   for (const value of values) total += value;
