@@ -1,6 +1,4 @@
-import path from "node:path";
-
-import { createDatabaseHandle, type Database, type DatabaseHandle } from "./client";
+import { createDatabaseHandle, defaultDatabaseUrl, type Database, type DatabaseHandle } from "./client";
 import { runMigrations } from "./migrate";
 
 export * from "./client";
@@ -15,14 +13,8 @@ const globalRef = globalThis as typeof globalThis & {
   hostelOpsDatabase?: Promise<DatabaseHandle>;
 };
 
-function resolveDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL?.trim();
-  if (url) return url;
-  return path.join(process.cwd(), ".data", "pg");
-}
-
 async function initialise(): Promise<DatabaseHandle> {
-  const handle = await createDatabaseHandle(resolveDatabaseUrl());
+  const handle = await createDatabaseHandle(defaultDatabaseUrl());
 
   // The embedded engine belongs to this machine, so bringing it up to date on
   // first use is safe and keeps local setup to a single command. Managed

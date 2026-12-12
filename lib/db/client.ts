@@ -1,3 +1,6 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTransaction } from "drizzle-orm/pg-core";
 
@@ -18,6 +21,15 @@ export type Transaction = PgTransaction<PgQueryResultHKT, Schema, Relations>;
 export type DbHandle = Database | Transaction;
 
 export type Driver = "pglite" | "postgres";
+
+/**
+ * Where the database lives when DATABASE_URL is not set: an embedded Postgres
+ * data directory inside the project, which the CLI scripts and the dev server
+ * both use so that seeded data is visible in the running application.
+ */
+export function defaultDatabaseUrl(): string {
+  return process.env.DATABASE_URL?.trim() || path.join(process.cwd(), ".data", "pg");
+}
 
 export interface DatabaseHandle {
   db: Database;
@@ -66,6 +78,10 @@ export async function createDatabaseHandle(url?: string): Promise<DatabaseHandle
     import("@electric-sql/pglite"),
   ]);
   const dataDir = !url || url === ":memory:" ? "memory://" : url;
+  if (dataDir !== "memory://") {
+    // The embedded engine does not create missing parent directories itself.
+    mkdirSync(dataDir, { recursive: true });
+  }
   const client = new PGlite(dataDir);
   await client.waitReady;
   const db = drizzle(client, { schema }) as unknown as Database;

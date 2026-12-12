@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Keep the repository to project files only.
+  agentRules: false,
   // Both database drivers ship native or WASM assets that must not be bundled.
   serverExternalPackages: ["@electric-sql/pglite", "postgres"],
   experimental: {
