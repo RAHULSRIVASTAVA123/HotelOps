@@ -15,9 +15,33 @@ function errorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Drizzle wraps a driver error in its own ("Failed query: ..."), and the
+ * constraint name lives on the cause, so the whole chain is searched.
+ */
 function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return typeof error === "string" ? error : "";
+  const parts: string[] = [];
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (typeof current === "string") {
+      parts.push(current);
+      break;
+    }
+    if (current instanceof Error) {
+      parts.push(current.message);
+      const detail = (current as { detail?: unknown }).detail;
+      const constraint = (current as { constraint_name?: unknown; constraint?: unknown });
+      if (typeof detail === "string") parts.push(detail);
+      if (typeof constraint.constraint_name === "string") parts.push(constraint.constraint_name);
+      if (typeof constraint.constraint === "string") parts.push(constraint.constraint);
+      current = current.cause;
+      continue;
+    }
+    break;
+  }
+
+  return parts.join(" | ");
 }
 
 export function isUniqueViolation(error: unknown, constraint?: string): boolean {
