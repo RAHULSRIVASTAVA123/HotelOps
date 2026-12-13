@@ -10,7 +10,7 @@ repository implements **the whole of Phase 1 (FR-01 to FR-17), the commercial
 MVP**, end to end: database, business rules, interface and tests. Section
 [Requirements covered](#requirements-covered) maps each one to where it lives.
 
-- **Live demo:** _(add the deployment URL here)_
+- **Live demo:** https://hostelops-kappa.vercel.app
 - **Demo sign-in:** every demo account uses the password `demo-access-2026`.
   The sign-in page lists them; each role sees a different application.
 
