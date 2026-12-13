@@ -41,9 +41,10 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const staff = hasPerm(ctx, "ticket:assign") ? await listAssignableStaff(ctx) : [];
   const canUpdate = hasPerm(ctx, "ticket:update");
   const canClose = hasPerm(ctx, "ticket:close");
+  // ctx.now is the request's clock, which keeps this page a pure render of it.
   const overdue =
     ticket.slaDueAt !== null &&
-    ticket.slaDueAt.getTime() < Date.now() &&
+    ticket.slaDueAt.getTime() < ctx.now.getTime() &&
     !["resolved", "closed"].includes(ticket.status);
 
   return (

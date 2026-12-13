@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -100,13 +100,17 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [shownFor, setShownFor] = useState(pathname);
 
-  // A navigation closes the mobile drawer; without this the overlay would stay
-  // open on top of the page the person just asked for.
-  useEffect(() => {
+  // A navigation closes the drawer and the account menu; without this the
+  // overlay would stay open on top of the page the person just asked for.
+  // Adjusting state during render rather than in an effect avoids a second
+  // pass with the menu still open.
+  if (shownFor !== pathname) {
+    setShownFor(pathname);
     setMobileOpen(false);
     setUserMenuOpen(false);
-  }, [pathname]);
+  }
 
   const activeProperty = properties.find((property) => property.id === activePropertyId);
   const sections = (["operations", "finance", "administration"] as const).filter((section) =>

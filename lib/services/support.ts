@@ -277,7 +277,11 @@ export async function revokeSupportAccess(ctx: ServiceContext, grantId: string):
   });
 }
 
-export async function listSupportGrants(ctx: ServiceContext, orgId?: string) {
+export async function listSupportGrants(
+  ctx: ServiceContext,
+  orgId?: string,
+  options: { liveOnly?: boolean } = {},
+) {
   const rows = await ctx.db
     .select({
       grant: supportAccessGrants,
@@ -291,7 +295,10 @@ export async function listSupportGrants(ctx: ServiceContext, orgId?: string) {
     .orderBy(desc(supportAccessGrants.createdAt))
     .limit(50);
 
-  return rows;
+  if (!options.liveOnly) return rows;
+  return rows.filter(
+    (row) => !row.grant.revokedAt && row.grant.expiresAt.getTime() > ctx.now.getTime(),
+  );
 }
 
 /** Live grants for an organisation, shown to the customer in settings. */
