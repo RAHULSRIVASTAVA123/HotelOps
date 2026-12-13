@@ -641,15 +641,25 @@ export async function listCheckouts(
   ctx: ServiceContext,
   filters: { propertyIds?: string[]; status?: CheckoutStatus | "open" | "all" } = {},
 ): Promise<CheckoutRow[]> {
-  const scope = (filters.propertyIds?.length ? filters.propertyIds : ctx.actor.propertyIds).filter(
-    (id) => ctx.actor.propertyIds.includes(id),
-  );
-  if (scope.length === 0) return [];
-  if (!hasPerm(ctx, "checkout:create") && !hasPerm(ctx, "checkout:inspect") && !hasPerm(ctx, "checkout:complete")) {
-    requirePerm(ctx, "checkout:create");
-  }
+  const conditions = [eq(checkouts.orgId, ctx.actor.orgId)];
 
-  const conditions = [eq(checkouts.orgId, ctx.actor.orgId), inArray(checkouts.propertyId, scope)];
+  // A resident sees their own checkout in the portal and nobody else's.
+  if (ctx.actor.residentId) {
+    conditions.push(eq(checkouts.residentId, ctx.actor.residentId));
+  } else {
+    const scope = (filters.propertyIds?.length ? filters.propertyIds : ctx.actor.propertyIds).filter(
+      (id) => ctx.actor.propertyIds.includes(id),
+    );
+    if (scope.length === 0) return [];
+    if (
+      !hasPerm(ctx, "checkout:create") &&
+      !hasPerm(ctx, "checkout:inspect") &&
+      !hasPerm(ctx, "checkout:complete")
+    ) {
+      requirePerm(ctx, "checkout:create");
+    }
+    conditions.push(inArray(checkouts.propertyId, scope));
+  }
   if (filters.status === "open") {
     conditions.push(inArray(checkouts.status, ["notice", "inspected", "disputed", "approved"]));
   } else if (filters.status && filters.status !== "all") {

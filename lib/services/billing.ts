@@ -772,23 +772,32 @@ export async function listInvoices(
   ctx: ServiceContext,
   filters: InvoiceListFilters = {},
 ): Promise<{ rows: InvoiceListRow[]; total: number; page: number; pageSize: number; sumOutstanding: number }> {
-  requirePerm(ctx, "invoice:read");
-
-  const scope = filters.propertyIds?.length
-    ? filters.propertyIds.filter((id) => ctx.actor.propertyIds.includes(id))
-    : ctx.actor.propertyIds;
-
   const page = Math.max(filters.page ?? 1, 1);
   const pageSize = Math.min(Math.max(filters.pageSize ?? 25, 5), 100);
   const today = contextToday(ctx);
 
-  if (scope.length === 0) {
-    return { rows: [], total: 0, page, pageSize, sumOutstanding: 0 };
+  // A resident reads their own invoices in the portal. They hold no property
+  // scope and no finance permission, so the filter is forced to themselves
+  // rather than trusted from the caller.
+  const asResident = ctx.actor.residentId;
+  const conditions = [eq(invoices.orgId, ctx.actor.orgId)];
+
+  if (asResident) {
+    conditions.push(eq(invoices.residentId, asResident));
+  } else {
+    requirePerm(ctx, "invoice:read");
+
+    const scope = filters.propertyIds?.length
+      ? filters.propertyIds.filter((id) => ctx.actor.propertyIds.includes(id))
+      : ctx.actor.propertyIds;
+
+    if (scope.length === 0) {
+      return { rows: [], total: 0, page, pageSize, sumOutstanding: 0 };
+    }
+
+    conditions.push(inArray(invoices.propertyId, scope));
+    if (filters.residentId) conditions.push(eq(invoices.residentId, filters.residentId));
   }
-
-  const conditions = [eq(invoices.orgId, ctx.actor.orgId), inArray(invoices.propertyId, scope)];
-
-  if (filters.residentId) conditions.push(eq(invoices.residentId, filters.residentId));
   if (filters.cycleKey) conditions.push(eq(invoices.cycleKey, filters.cycleKey));
 
   if (filters.status === "overdue") {

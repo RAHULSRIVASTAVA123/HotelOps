@@ -7,7 +7,9 @@ import type { DatabaseHandle } from "@/lib/db/client";
 import { memberships } from "@/lib/db/schema";
 import { checkPasswordPolicy, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { listAuditLogs } from "@/lib/services/audit";
-import { runBillingCycle } from "@/lib/services/billing";
+import { listInvoices, runBillingCycle } from "@/lib/services/billing";
+import { giveNotice, listCheckouts } from "@/lib/services/checkouts";
+import { addDays } from "@/lib/domain/dates";
 import { listRoomsWithBeds, setBedState } from "@/lib/services/inventory";
 import { recordOfflinePayment } from "@/lib/services/payments";
 import { listResidentDocuments, listResidents, loadResident } from "@/lib/services/residents";
@@ -269,6 +271,64 @@ describe("residents", () => {
 
     await expect(loadResident(residentCtx, mine.id)).resolves.toMatchObject({ id: mine.id });
     await expect(loadResident(residentCtx, other.id)).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("lets a resident list their own invoices without a finance permission", async () => {
+    const mine = await org.addActiveResident({ propertyId: propertyA });
+    const other = await org.addActiveResident({ propertyId: propertyA });
+    await runBillingCycle(org.actorFor({ role: "accountant" }), { propertyId: propertyA });
+
+    const residentCtx = org.actorFor({
+      role: "resident",
+      propertyIds: [],
+      residentId: mine.id,
+      userId: null,
+    });
+
+    const { rows } = await listInvoices(residentCtx, { status: "all" });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.residentId === mine.id)).toBe(true);
+    expect(rows.some((row) => row.residentId === other.id)).toBe(false);
+  });
+
+  it("ignores a resident's attempt to list somebody else's invoices", async () => {
+    const mine = await org.addActiveResident({ propertyId: propertyA });
+    const other = await org.addActiveResident({ propertyId: propertyA });
+    await runBillingCycle(org.actorFor({ role: "accountant" }), { propertyId: propertyA });
+
+    const residentCtx = org.actorFor({
+      role: "resident",
+      propertyIds: [],
+      residentId: mine.id,
+      userId: null,
+    });
+
+    const { rows } = await listInvoices(residentCtx, { residentId: other.id, status: "all" });
+    expect(rows.every((row) => row.residentId === mine.id)).toBe(true);
+  });
+
+  it("shows a resident their own checkout and nobody else's", async () => {
+    const mine = await org.addActiveResident({ propertyId: propertyA });
+    const other = await org.addActiveResident({ propertyId: propertyA });
+
+    for (const resident of [mine, other]) {
+      await giveNotice(org.owner, {
+        residentId: resident.id,
+        requestedExitDate: addDays(org.today, 45),
+        reason: "",
+      });
+    }
+
+    const residentCtx = org.actorFor({
+      role: "resident",
+      propertyIds: [],
+      residentId: mine.id,
+      userId: null,
+    });
+
+    const rows = await listCheckouts(residentCtx, { status: "open" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].checkout.residentId).toBe(mine.id);
   });
 
   it("stops a resident raising a complaint in somebody else's name", async () => {
