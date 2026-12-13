@@ -16,7 +16,7 @@ import { reversePaymentAction } from "@/lib/actions/finance";
 import { requireMember } from "@/lib/auth/context";
 import { getDb } from "@/lib/db";
 import { monthBounds } from "@/lib/domain/billing";
-import { formatDateTime, todayIn } from "@/lib/domain/dates";
+import { formatTimestampDate, todayIn } from "@/lib/domain/dates";
 import { PAYMENT_METHOD_LABELS, type PaymentStatus } from "@/lib/domain/enums";
 import { formatPaise } from "@/lib/domain/money";
 import { actorFromSession, hasPerm, serviceContext } from "@/lib/services/context";
@@ -213,7 +213,7 @@ export default async function PaymentsPage({
                             {payment.residentCode}
                           </span>
                         </TD>
-                        <TD>{formatDateTime(payment.receivedAt, actor.org.timezone)}</TD>
+                        <TD>{formatTimestampDate(payment.receivedAt, actor.org.timezone)}</TD>
                         <TD>
                           {PAYMENT_METHOD_LABELS[payment.method]}
                           {payment.reference ? (

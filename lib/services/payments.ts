@@ -276,7 +276,7 @@ export async function recordOfflinePayment(
           notes: data.notes || null,
           isDeposit: data.isDeposit,
           idempotencyKey: data.idempotencyKey,
-          receivedAt: new Date(`${data.receivedOn}T00:00:00.000Z`),
+          receivedAt: new Date(`${data.receivedOn}T12:00:00.000Z`),
           settledAt: ctx.now,
           recordedBy: ctx.actor.userId,
         })

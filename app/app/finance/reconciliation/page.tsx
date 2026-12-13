@@ -10,7 +10,7 @@ import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/tabl
 import { reconcilePaymentAction } from "@/lib/actions/finance";
 import { requireMember } from "@/lib/auth/context";
 import { getDb } from "@/lib/db";
-import { formatDateTime } from "@/lib/domain/dates";
+import { formatTimestampDate } from "@/lib/domain/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain/enums";
 import { formatPaise } from "@/lib/domain/money";
 import { actorFromSession, hasPerm, serviceContext } from "@/lib/services/context";
@@ -111,7 +111,7 @@ export default async function ReconciliationPage() {
                           {payment.receiptNumber ?? payment.providerPaymentId ?? payment.residentCode}
                         </span>
                       </TD>
-                      <TD>{formatDateTime(payment.receivedAt, actor.org.timezone)}</TD>
+                      <TD>{formatTimestampDate(payment.receivedAt, actor.org.timezone)}</TD>
                       <TD>{PAYMENT_METHOD_LABELS[payment.method]}</TD>
                       <TD numeric>{formatPaise(payment.amountPaise)}</TD>
                       <TD numeric>

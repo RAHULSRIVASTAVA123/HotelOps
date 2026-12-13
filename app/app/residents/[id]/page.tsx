@@ -35,7 +35,7 @@ import { StatGrid, StatTile } from "@/components/ui/stat";
 import { TBody, TD, TH, THead, TR, Table, TableEmpty, TableWrap } from "@/components/ui/table";
 import { requireMember } from "@/lib/auth/context";
 import { getDb } from "@/lib/db";
-import { formatDateTime, formatIsoDate, todayIn } from "@/lib/domain/dates";
+import { formatDateTime, formatIsoDate, formatTimestampDate, todayIn } from "@/lib/domain/dates";
 import {
   DOCUMENT_KIND_LABELS,
   LEDGER_ENTRY_LABELS,
@@ -379,7 +379,7 @@ export default async function ResidentDetailPage({
                             <span className="block text-[0.75rem] text-ink-subtle">Deposit</span>
                           ) : null}
                         </TD>
-                        <TD>{formatDateTime(payment.receivedAt, actor.org.timezone)}</TD>
+                        <TD>{formatTimestampDate(payment.receivedAt, actor.org.timezone)}</TD>
                         <TD>{PAYMENT_METHOD_LABELS[payment.method]}</TD>
                         <TD numeric>{formatPaise(payment.amountPaise)}</TD>
                         <TD>
