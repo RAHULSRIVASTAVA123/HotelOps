@@ -104,7 +104,7 @@ export const APP_NAV: NavEntry[] = [
     label: "Reports",
     href: "/app/reports",
     icon: "chart",
-    permissions: ["report:finance", "property:read"],
+    permissions: ["report:finance"],
     section: "finance",
   },
   {
@@ -128,7 +128,9 @@ export const APP_NAV: NavEntry[] = [
     label: "Settings",
     href: "/app/settings",
     icon: "settings",
-    permissions: ["property:read"],
+    // Everyone reaches their own account from the user menu; this entry is for
+    // the people who can actually change something here.
+    permissions: ["property:manage", "subscription:read", "audit:read"],
     section: "administration",
   },
   {
