@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -314,7 +314,7 @@ export async function activeSupportGrants(ctx: ServiceContext) {
       and(
         eq(supportAccessGrants.orgId, ctx.actor.orgId),
         isNull(supportAccessGrants.revokedAt),
-        sql`${supportAccessGrants.expiresAt} > ${ctx.now}`,
+        gt(supportAccessGrants.expiresAt, ctx.now),
       ),
     )
     .orderBy(desc(supportAccessGrants.createdAt));

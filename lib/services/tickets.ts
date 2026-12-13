@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { properties, residents, rooms, ticketEvents, tickets, users } from "@/lib/db/schema";
@@ -408,7 +408,7 @@ export async function listTickets(
     conditions.push(inArray(tickets.status, OPEN_TICKET_STATUSES));
   } else if (filters.status === "overdue") {
     conditions.push(inArray(tickets.status, OPEN_TICKET_STATUSES));
-    conditions.push(sql`${tickets.slaDueAt} < ${ctx.now}`);
+    conditions.push(lt(tickets.slaDueAt, ctx.now));
   } else if (filters.status && filters.status !== "all") {
     conditions.push(eq(tickets.status, filters.status));
   }
@@ -579,7 +579,7 @@ export async function ticketCounts(
       and(
         scopeCondition,
         inArray(tickets.status, OPEN_TICKET_STATUSES),
-        sql`${tickets.slaDueAt} < ${ctx.now}`,
+        lt(tickets.slaDueAt, ctx.now),
       ),
     );
 
@@ -605,7 +605,7 @@ export async function ticketCounts(
   const [resolved] = await ctx.db
     .select({ total: count() })
     .from(tickets)
-    .where(and(scopeCondition, sql`${tickets.resolvedAt} >= ${weekAgo}`));
+    .where(and(scopeCondition, gte(tickets.resolvedAt, weekAgo)));
 
   return {
     open: Number(open.total),
