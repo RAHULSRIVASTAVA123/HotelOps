@@ -43,11 +43,15 @@ first use. Point `DATABASE_URL` at a managed Postgres and the same code runs
 against it unchanged.
 
 ```bash
-npm test           # 167 tests
+npm test           # 188 unit and service tests
+npm run test:e2e   # Playwright browser flows (Chromium)
 npm run typecheck
 npm run lint
 npm run check      # all three
 ```
+
+The GitHub Actions workflow runs the checks and browser suite on every push
+and pull request.
 
 ---
 
@@ -67,7 +71,10 @@ that starts billing, and a portal invitation.
 allocation history, so a mid-month move-in or transfer bills exactly the days
 held; the deposit charged once and tracked as a liability rather than income;
 late fees; payments taken at the desk or online; a resident statement that is
-append-only, where a correction is a new entry and not an edit.
+append-only, where a correction is a new entry and not an edit. Checkout
+settlements keep their approved figures stable, take authorised deductions
+from the deposit liability, and show any remaining advance credit as a
+separate refundable amount.
 
 **Operations.** Maintenance tickets with a response target by priority, a
 resolution note the resident can see, and a reopen that keeps the history.

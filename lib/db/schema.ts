@@ -138,6 +138,14 @@ export const sessions = pgTable(
   ],
 );
 
+export const loginAttempts = pgTable("login_attempts", {
+  keyHash: text("key_hash").primaryKey(),
+  failureCount: integer("failure_count").notNull().default(0),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const properties = pgTable(
   "properties",
   {

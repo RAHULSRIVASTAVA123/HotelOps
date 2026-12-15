@@ -1,10 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { NextResponse } from "next/server";
-import { eq, isNull, and } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { organizations, properties } from "@/lib/db/schema";
+import { loginAttempts, organizations, properties } from "@/lib/db/schema";
 import { expireHolds } from "@/lib/services/allocations";
 import { applyLateFees } from "@/lib/services/billing";
 import { serviceContext, systemActor } from "@/lib/services/context";
@@ -26,6 +26,10 @@ export async function POST(request: Request) {
 
   const db = await getDb();
   const started = Date.now();
+
+  await db
+    .delete(loginAttempts)
+    .where(lt(loginAttempts.updatedAt, new Date(Date.now() - 24 * 60 * 60 * 1000)));
 
   const orgs = await db.select({ id: organizations.id, timezone: organizations.timezone }).from(organizations);
 

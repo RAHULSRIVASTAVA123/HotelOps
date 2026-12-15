@@ -98,7 +98,8 @@ export default async function CheckoutDetailPage({ params }: { params: Promise<{
                 <ApproveSettlementForm
                   checkoutId={checkout.id}
                   depositPaise={detail.depositHeldPaise}
-                  duesPaise={detail.duesPaise}
+                  duesPaise={settlement.outstandingDuesPaise}
+                  advanceCreditPaise={settlement.advanceCreditPaise}
                   deductionsPaise={detail.deductions.reduce(
                     (total, row) => total + row.amountPaise,
                     0,
@@ -118,7 +119,7 @@ export default async function CheckoutDetailPage({ params }: { params: Promise<{
               >
                 <CompleteCheckoutForm
                   checkoutId={checkout.id}
-                  refundPaise={detail.depositHeldPaise}
+                  refundPaise={settlement.refundablePaise}
                   idempotencyKey={newIdempotencyKey()}
                 />
               </Modal>
@@ -130,7 +131,7 @@ export default async function CheckoutDetailPage({ params }: { params: Promise<{
               </Modal>
             ) : null}
 
-            {open && hasPerm(ctx, "checkout:create") ? (
+            {open && !checkout.approvedAt && hasPerm(ctx, "checkout:create") ? (
               <Modal trigger="Cancel notice" triggerSize="md" triggerVariant="ghost" title="Cancel the notice" width="sm">
                 <CancelNoticeForm checkoutId={checkout.id} />
               </Modal>
@@ -167,9 +168,19 @@ export default async function CheckoutDetailPage({ params }: { params: Promise<{
               <div className="flex justify-between">
                 <dt className="text-ink-muted">Outstanding dues</dt>
                 <dd className="tabular text-ink">
-                  {detail.duesPaise > 0 ? `− ${formatPaise(detail.duesPaise)}` : "—"}
+                  {settlement.outstandingDuesPaise > 0
+                    ? `− ${formatPaise(settlement.outstandingDuesPaise)}`
+                    : "—"}
                 </dd>
               </div>
+              {settlement.advanceCreditPaise > 0 ? (
+                <div className="flex justify-between">
+                  <dt className="text-ink-muted">Advance credit to return</dt>
+                  <dd className="tabular text-ink">
+                    {formatPaise(settlement.advanceCreditPaise)}
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex justify-between">
                 <dt className="text-ink-muted">Deductions claimed</dt>
                 <dd className="tabular text-ink">

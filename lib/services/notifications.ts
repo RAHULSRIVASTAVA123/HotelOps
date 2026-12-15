@@ -465,7 +465,7 @@ export async function listAnnouncements(ctx: ServiceContext) {
 
 /** The delivery log: what was sent, to whom, and what failed (FR-13). */
 export async function listDeliveryLog(ctx: ServiceContext, limit = 60) {
-  requirePerm(ctx, "announcement:read");
+  requirePerm(ctx, "announcement:delivery:read");
 
   return ctx.db
     .select({

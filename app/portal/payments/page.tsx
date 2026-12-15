@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader, EmptyState, PageHeader } from "@/components
 import { StatGrid, StatTile } from "@/components/ui/stat";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
 import { requireResident } from "@/lib/auth/portal";
-import { formatDateTime, formatIsoDate, formatTimestampDate } from "@/lib/domain/dates";
+import { formatIsoDate, formatTimestampDate } from "@/lib/domain/dates";
 import { LEDGER_ENTRY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/domain/enums";
 import { formatPaise } from "@/lib/domain/money";
 import { listInvoices } from "@/lib/services/billing";
@@ -178,7 +178,7 @@ export default async function PortalPaymentsPage() {
             <TBody>
               {ledger.rows.map((entry) => (
                 <TR key={entry.id}>
-                  <TD>{formatDateTime(entry.occurredAt, timezone)}</TD>
+                  <TD>{formatTimestampDate(entry.occurredAt, timezone)}</TD>
                   <TD>
                     <span className="block text-ink">{entry.description}</span>
                     <span className="text-[0.75rem] text-ink-subtle">

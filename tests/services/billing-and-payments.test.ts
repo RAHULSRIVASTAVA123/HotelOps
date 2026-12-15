@@ -101,6 +101,11 @@ describe("billing run", () => {
     const result = await runBillingCycle(org.owner, { propertyId, reference: "2026-06-20" });
     // 15 of 30 days held.
     expect(result.totalPaise).toBe(450000);
+    const [invoice] = await org.db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.orgId, org.orgId));
+    expect(invoice.dueDate).toBe("2026-06-21");
   });
 
   it("splits one month across two rooms after a transfer, without charging twice", async () => {

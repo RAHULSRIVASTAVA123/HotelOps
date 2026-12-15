@@ -63,6 +63,11 @@ async function residentWithDeposit(depositRupees = 10000) {
   return resident;
 }
 
+async function otherOwner() {
+  const userId = await org.createUser(`Approver ${Date.now()}`, `approver-${Date.now()}@test.local`);
+  return org.actorFor({ role: "owner", userId });
+}
+
 describe("notice", () => {
   it("keeps the requested date and applies the policy date when notice is short", async () => {
     const resident = await residentWithDeposit();
@@ -144,7 +149,7 @@ describe("settlement", () => {
     const beforeApproval = await getCheckoutDetail(org.owner, checkout.id);
     expect(beforeApproval.settlement.refundablePaise).toBe(800000);
 
-    const approved = await approveSettlement(org.owner, checkout.id, "Agreed with the resident");
+    const approved = await approveSettlement(await otherOwner(), checkout.id, "Agreed with the resident");
     expect(approved.refundablePaise).toBe(800000);
 
     // The deduction is on the statement with its reason, not a silent subtraction.
@@ -164,7 +169,7 @@ describe("settlement", () => {
     });
     await recordInspection(org.owner, checkout.id, { note: "Room clean", deductions: [] });
 
-    const approved = await approveSettlement(org.owner, checkout.id);
+    const approved = await approveSettlement(await otherOwner(), checkout.id);
     // 10,000 held less 9,000 of rent.
     expect(approved.refundablePaise).toBe(100000);
     expect((await balanceFor(org.db, resident.id)).duesPaise).toBe(0);
@@ -187,6 +192,76 @@ describe("settlement", () => {
     expect((await balanceFor(org.db, resident.id)).duesPaise).toBe(700000);
   });
 
+  it("deducts from the deposit and returns remaining advance credit explicitly", async () => {
+    const resident = await residentWithDeposit(12000);
+    await recordOfflinePayment(org.owner, {
+      residentId: resident.id,
+      amount: "1000",
+      method: "bank_transfer",
+      receivedOn: "2026-06-01",
+      reference: "",
+      notes: "",
+      isDeposit: false,
+      invoiceId: "",
+      idempotencyKey: `advance-${resident.id}`,
+    });
+    const checkout = await giveNotice(org.owner, {
+      residentId: resident.id,
+      requestedExitDate: addDays(org.today, 40),
+      reason: "",
+    });
+    await recordInspection(org.owner, checkout.id, {
+      note: "One damaged mesh",
+      deductions: [{ reason: "Mesh replacement", amount: "2000" }],
+    });
+
+    const beforeApproval = await getCheckoutDetail(org.owner, checkout.id);
+    expect(beforeApproval.settlement.refundablePaise).toBe(1_100_000);
+    expect(beforeApproval.settlement.depositRefundPaise).toBe(1_000_000);
+    expect(beforeApproval.settlement.advanceCreditPaise).toBe(100_000);
+
+    const approved = await approveSettlement(await otherOwner(), checkout.id);
+    const afterApproval = await getCheckoutDetail(org.owner, checkout.id);
+    expect(approved.refundablePaise).toBe(1_100_000);
+    expect(afterApproval.settlement.refundablePaise).toBe(1_100_000);
+    expect((await balanceFor(org.db, resident.id)).depositHeldPaise).toBe(1_000_000);
+  });
+
+  it("requires a different approver when a refund is due", async () => {
+    const resident = await residentWithDeposit(10000);
+    const checkout = await giveNotice(org.owner, {
+      residentId: resident.id,
+      requestedExitDate: addDays(org.today, 40),
+      reason: "",
+    });
+    await recordInspection(org.owner, checkout.id, { note: "Room clean", deductions: [] });
+
+    await expect(approveSettlement(org.owner, checkout.id)).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await expect(approveSettlement(await otherOwner(), checkout.id)).resolves.toMatchObject({
+      status: "approved",
+    });
+  });
+
+  it("requires a dispute to reopen an approved settlement", async () => {
+    const resident = await residentWithDeposit(10000);
+    const checkout = await giveNotice(org.owner, {
+      residentId: resident.id,
+      requestedExitDate: addDays(org.today, 40),
+      reason: "",
+    });
+    await recordInspection(org.owner, checkout.id, { note: "Room clean", deductions: [] });
+    await approveSettlement(await otherOwner(), checkout.id);
+
+    await expect(cancelNotice(org.owner, checkout.id, "Withdrawn")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await expect(getCheckoutDetail(org.owner, checkout.id)).resolves.toMatchObject({
+      checkout: { status: "approved" },
+    });
+  });
+
   it("will not approve while the settlement is disputed", async () => {
     const resident = await residentWithDeposit();
     const checkout = await giveNotice(org.owner, {
@@ -203,6 +278,51 @@ describe("settlement", () => {
 
     await expect(approveSettlement(org.owner, checkout.id)).rejects.toMatchObject({
       code: "conflict",
+    });
+  });
+
+  it("reverses an approved settlement before a disputed deduction is revised", async () => {
+    const resident = await residentWithDeposit(10000);
+    const checkout = await giveNotice(org.owner, {
+      residentId: resident.id,
+      requestedExitDate: addDays(org.today, 40),
+      reason: "",
+    });
+    await recordInspection(org.owner, checkout.id, {
+      note: "Initial inspection",
+      deductions: [{ reason: "Repair", amount: "2000" }],
+    });
+    await approveSettlement(await otherOwner(), checkout.id);
+
+    await expect(balanceFor(org.db, resident.id)).resolves.toMatchObject({
+      depositHeldPaise: 800000,
+      duesPaise: 0,
+    });
+
+    await raiseDispute(org.owner, checkout.id, "The damage was already present");
+    await raiseDispute(org.owner, checkout.id, "Keeping the same dispute open");
+    await expect(balanceFor(org.db, resident.id)).resolves.toMatchObject({
+      depositHeldPaise: 1000000,
+      duesPaise: 0,
+    });
+
+    await recordInspection(org.owner, checkout.id, {
+      note: "Revised after review",
+      deductions: [{ reason: "Repair", amount: "1000" }],
+    });
+    const revised = await getCheckoutDetail(org.owner, checkout.id);
+    expect(revised.settlement.refundablePaise).toBe(900000);
+
+    await approveSettlement(await otherOwner(), checkout.id);
+    await expect(balanceFor(org.db, resident.id)).resolves.toMatchObject({
+      depositHeldPaise: 900000,
+      duesPaise: 0,
+    });
+
+    await raiseDispute(org.owner, checkout.id, "The revised deduction is still disputed");
+    await expect(balanceFor(org.db, resident.id)).resolves.toMatchObject({
+      depositHeldPaise: 1000000,
+      duesPaise: 0,
     });
   });
 
@@ -255,7 +375,7 @@ describe("completing the checkout", () => {
       note: "Window mesh torn",
       deductions: [{ reason: "Window mesh replacement", amount: "2000" }],
     });
-    await approveSettlement(org.owner, checkout.id);
+    await approveSettlement(await otherOwner(), checkout.id);
     return { resident, checkoutId: checkout.id };
   }
 
@@ -315,6 +435,42 @@ describe("completing the checkout", () => {
       .where(eq(refunds.residentId, resident.id));
     expect(paid).toHaveLength(1);
     expect(paid[0].amountPaise).toBe(800000);
+  });
+
+  it("refunds remaining deposit and advance credit as separate ledger entries", async () => {
+    const resident = await residentWithDeposit(12000);
+    await recordOfflinePayment(org.owner, {
+      residentId: resident.id,
+      amount: "1000",
+      method: "bank_transfer",
+      receivedOn: "2026-06-01",
+      reference: "",
+      notes: "",
+      isDeposit: false,
+      invoiceId: "",
+      idempotencyKey: `checkout-credit-${resident.id}`,
+    });
+    const checkout = await giveNotice(org.owner, {
+      residentId: resident.id,
+      requestedExitDate: addDays(org.today, 40),
+      reason: "",
+    });
+    await recordInspection(org.owner, checkout.id, {
+      note: "One damaged mesh",
+      deductions: [{ reason: "Mesh replacement", amount: "2000" }],
+    });
+    await approveSettlement(await otherOwner(), checkout.id);
+
+    const result = await completeCheckout(org.owner, checkout.id, {
+      method: "bank_transfer",
+      reference: "UTR-advance",
+      exitConfirmed: true,
+      idempotencyKey: "refund-advance-credit",
+    });
+
+    expect(result.refundPaise).toBe(1_100_000);
+    expect((await balanceFor(org.db, resident.id)).depositHeldPaise).toBe(0);
+    expect((await balanceFor(org.db, resident.id)).duesPaise).toBe(0);
   });
 
   it("requires the physical exit to be confirmed", async () => {

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import {
   organizations,
   plans,
   properties,
+  loginAttempts,
   subscriptions,
   users,
 } from "@/lib/db/schema";
@@ -184,38 +185,71 @@ export function fieldErrorsFrom(error: z.ZodError): Record<string, string> {
  * Sign-in
  * ------------------------------------------------------------------ */
 
-/** Failed attempts per email, held in memory per server instance. */
-const attempts = new Map<string, { count: number; firstAt: number }>();
-const ATTEMPT_WINDOW_MS = 10 * 60_000;
-const ATTEMPT_LIMIT = 8;
+const ATTEMPT_WINDOW_MS = 15 * 60_000;
+const LOCKOUT_MS = 15 * 60_000;
+const EMAIL_ATTEMPT_LIMIT = 8;
+const ADDRESS_ATTEMPT_LIMIT = 20;
 
-function tooManyAttempts(key: string): boolean {
-  const entry = attempts.get(key);
-  if (!entry) return false;
-  if (Date.now() - entry.firstAt > ATTEMPT_WINDOW_MS) {
-    attempts.delete(key);
-    return false;
-  }
-  return entry.count >= ATTEMPT_LIMIT;
+function attemptKey(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
 }
 
-function noteAttempt(key: string) {
-  const entry = attempts.get(key);
-  if (!entry || Date.now() - entry.firstAt > ATTEMPT_WINDOW_MS) {
-    attempts.set(key, { count: 1, firstAt: Date.now() });
-    return;
-  }
-  entry.count += 1;
+async function isLocked(db: DbHandle, keys: string[]): Promise<boolean> {
+  if (keys.length === 0) return false;
+  const rows = await db
+    .select({ lockedUntil: loginAttempts.lockedUntil })
+    .from(loginAttempts)
+    .where(sql`${loginAttempts.keyHash} in (${sql.join(keys.map((key) => sql`${key}`), sql`, `)})`);
+  const now = Date.now();
+  return rows.some((row) => row.lockedUntil !== null && row.lockedUntil.getTime() > now);
+}
+
+async function recordFailedAttempt(
+  db: DbHandle,
+  key: string,
+  limit: number,
+  now: Date,
+): Promise<void> {
+  const resetBefore = new Date(now.getTime() - ATTEMPT_WINDOW_MS);
+  const lockedUntil = new Date(now.getTime() + LOCKOUT_MS);
+  await db
+    .insert(loginAttempts)
+    .values({
+      keyHash: key,
+      failureCount: 1,
+      windowStartedAt: now,
+      lockedUntil: null,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: loginAttempts.keyHash,
+      set: {
+        failureCount: sql`CASE WHEN ${loginAttempts.windowStartedAt} <= ${resetBefore} THEN 1 ELSE ${loginAttempts.failureCount} + 1 END`,
+        windowStartedAt: sql`CASE WHEN ${loginAttempts.windowStartedAt} <= ${resetBefore} THEN ${now} ELSE ${loginAttempts.windowStartedAt} END`,
+        lockedUntil: sql`CASE
+          WHEN ${loginAttempts.windowStartedAt} <= ${resetBefore} THEN NULL
+          WHEN ${loginAttempts.failureCount} + 1 >= ${limit} THEN ${lockedUntil}
+          ELSE ${loginAttempts.lockedUntil}
+        END`,
+        updatedAt: now,
+      },
+    });
 }
 
 export async function authenticate(
   db: DbHandle,
   email: string,
   password: string,
+  clientAddress?: string | null,
 ): Promise<{ userId: string; name: string }> {
   const normalised = email.trim().toLowerCase();
+  const emailKey = attemptKey(`email:${normalised}`);
+  const addressKey = clientAddress?.trim()
+    ? attemptKey(`address:${clientAddress.trim()}`)
+    : null;
+  const keys = [emailKey, ...(addressKey ? [addressKey] : [])];
 
-  if (tooManyAttempts(normalised)) {
+  if (await isLocked(db, keys)) {
     throw new AppError("validation_failed", "Too many attempts. Please wait a few minutes and try again.", {
       status: 429,
     });
@@ -234,7 +268,9 @@ export async function authenticate(
   });
 
   if (!user) {
-    noteAttempt(normalised);
+    const now = new Date();
+    await recordFailedAttempt(db, emailKey, EMAIL_ATTEMPT_LIMIT, now);
+    if (addressKey) await recordFailedAttempt(db, addressKey, ADDRESS_ATTEMPT_LIMIT, now);
     // Spend roughly the same time as a real verification would.
     await verifyPassword(password, "scrypt$16384$8$1$AAAA$AAAA");
     throw invalid;
@@ -242,11 +278,13 @@ export async function authenticate(
 
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) {
-    noteAttempt(normalised);
+    const now = new Date();
+    await recordFailedAttempt(db, emailKey, EMAIL_ATTEMPT_LIMIT, now);
+    if (addressKey) await recordFailedAttempt(db, addressKey, ADDRESS_ATTEMPT_LIMIT, now);
     throw invalid;
   }
 
-  attempts.delete(normalised);
+  await db.delete(loginAttempts).where(eq(loginAttempts.keyHash, emailKey));
   return { userId: user.id, name: user.name };
 }
 

@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { createSession, resolveSession, revokeAllSessionsForUser } from "@/lib/auth/session";
-import { permissionsForRole, ROLE_PERMISSIONS } from "@/lib/auth/permissions";
+import { permissionsForRole, ROLE_PERMISSIONS, type Permission } from "@/lib/auth/permissions";
+import { canAccessManagementPath } from "@/lib/auth/page-access";
+import { APP_NAV } from "@/lib/nav";
 import type { DatabaseHandle } from "@/lib/db/client";
-import { memberships } from "@/lib/db/schema";
+import { memberships, users } from "@/lib/db/schema";
 import { checkPasswordPolicy, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { listAuditLogs } from "@/lib/services/audit";
 import { listInvoices, runBillingCycle } from "@/lib/services/billing";
@@ -13,6 +15,8 @@ import { addDays } from "@/lib/domain/dates";
 import { listRoomsWithBeds, setBedState } from "@/lib/services/inventory";
 import { recordOfflinePayment } from "@/lib/services/payments";
 import { listResidentDocuments, listResidents, loadResident } from "@/lib/services/residents";
+import { listDeliveryLog } from "@/lib/services/notifications";
+import { authenticate } from "@/lib/services/accounts";
 import { assignTicket, createTicket, listTickets, updateTicketStatus } from "@/lib/services/tickets";
 
 import { createTestDatabase } from "../helpers/database";
@@ -42,6 +46,36 @@ beforeEach(async () => {
 });
 
 describe("the permission catalogue", () => {
+  const managementPages: { path: string; permissions: Permission[] }[] = [
+    { path: "/app", permissions: ["property:read", "ticket:read_assigned"] },
+    { path: "/app/announcements", permissions: ["announcement:read"] },
+    { path: "/app/checkouts", permissions: ["checkout:create", "checkout:inspect", "checkout:complete"] },
+    { path: "/app/checkouts/test-id", permissions: ["checkout:create", "checkout:inspect", "checkout:complete"] },
+    { path: "/app/finance/expenses", permissions: ["expense:read"] },
+    { path: "/app/finance/invoices", permissions: ["invoice:read"] },
+    { path: "/app/finance/invoices/test-id", permissions: ["invoice:read"] },
+    { path: "/app/finance/payments", permissions: ["payment:read"] },
+    { path: "/app/finance/reconciliation", permissions: ["payment:reconcile"] },
+    { path: "/app/import", permissions: ["import:run"] },
+    { path: "/app/import/test-id", permissions: ["import:run"] },
+    { path: "/app/maintenance", permissions: ["ticket:read", "ticket:read_assigned"] },
+    { path: "/app/maintenance/test-id", permissions: ["ticket:read", "ticket:read_assigned"] },
+    { path: "/app/residents", permissions: ["resident:read"] },
+    { path: "/app/residents/test-id", permissions: ["resident:read"] },
+    { path: "/app/residents/new", permissions: ["resident:create"] },
+    { path: "/app/reports", permissions: ["report:finance"] },
+    { path: "/app/rooms", permissions: ["property:read"] },
+    { path: "/app/search", permissions: ["resident:read"] },
+    { path: "/app/staff", permissions: ["staff:read"] },
+    { path: "/app/settings", permissions: ["property:manage", "subscription:read", "audit:read"] },
+    { path: "/app/settings/audit", permissions: ["audit:read"] },
+    { path: "/app/settings/plan", permissions: ["subscription:read"] },
+    { path: "/app/settings/properties", permissions: ["property:read"] },
+    { path: "/app/settings/sessions", permissions: [] },
+    { path: "/app/support", permissions: ["support:case_manage"] },
+    { path: "/app/support/test-id", permissions: ["support:case_manage"] },
+  ];
+
   it("gives a maintenance worker no access to money or identity records", () => {
     const maintenance = permissionsForRole("maintenance");
     for (const permission of [
@@ -58,6 +92,42 @@ describe("the permission catalogue", () => {
     }
     expect(maintenance.has("ticket:read_assigned")).toBe(true);
     expect(maintenance.has("ticket:update")).toBe(true);
+    expect(maintenance.has("property:read")).toBe(false);
+    expect(maintenance.has("announcement:read")).toBe(false);
+    expect(maintenance.has("announcement:delivery:read")).toBe(false);
+  });
+
+  it("maps every management navigation route to the role permissions that reveal it", () => {
+    for (const role of Object.keys(ROLE_PERMISSIONS) as (keyof typeof ROLE_PERMISSIONS)[]) {
+      const permissions = permissionsForRole(role);
+      for (const entry of APP_NAV) {
+        const expected = entry.permissions.some((permission) => permissions.has(permission));
+        expect(canAccessManagementPath(role, entry.href), `${role} ${entry.href}`).toBe(expected);
+        expect(
+          canAccessManagementPath(role, `${entry.href}/sample-id`),
+          `${role} ${entry.href}/sample-id`,
+        ).toBe(expected);
+      }
+    }
+
+    const maintenancePaths = APP_NAV
+      .filter((entry) => canAccessManagementPath("maintenance", entry.href))
+      .map((entry) => entry.href)
+      .sort();
+    expect(maintenancePaths).toEqual(["/app", "/app/maintenance"]);
+    expect(canAccessManagementPath("maintenance", "/app/settings/sessions")).toBe(true);
+  });
+
+  it("checks permissions for every management page and its detail routes", () => {
+    for (const role of Object.keys(ROLE_PERMISSIONS) as (keyof typeof ROLE_PERMISSIONS)[]) {
+      const permissions = permissionsForRole(role);
+      for (const route of managementPages) {
+        const expected =
+          route.permissions.length === 0 ||
+          route.permissions.some((permission) => permissions.has(permission));
+        expect(canAccessManagementPath(role, route.path), `${role} ${route.path}`).toBe(expected);
+      }
+    }
   });
 
   it("keeps a warden out of finance", () => {
@@ -174,6 +244,26 @@ describe("what a role may not do", () => {
     await expect(listResidentDocuments(maintenance, resident.id)).rejects.toMatchObject({
       code: "forbidden",
     });
+  });
+
+  it("keeps room occupants and resident-specific delivery details from maintenance", async () => {
+    const maintenance = org.actorFor({ role: "maintenance", propertyIds: [propertyA] });
+
+    await expect(listRoomsWithBeds(maintenance, propertyA)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(listDeliveryLog(maintenance)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+  });
+
+  it("checks specific permissions on sensitive nested routes", () => {
+    expect(canAccessManagementPath("accountant", "/app/settings")).toBe(true);
+    expect(canAccessManagementPath("accountant", "/app/settings/properties")).toBe(true);
+    expect(canAccessManagementPath("accountant", "/app/settings/audit")).toBe(false);
+    expect(canAccessManagementPath("accountant", "/app/settings/plan")).toBe(true);
+    expect(canAccessManagementPath("maintenance", "/app/settings/properties")).toBe(false);
+    expect(canAccessManagementPath("maintenance", "/app/residents/new")).toBe(false);
   });
 
   it("stops an accountant reading the audit trail", async () => {
@@ -357,6 +447,25 @@ describe("residents", () => {
 });
 
 describe("sessions and passwords", () => {
+  it("locks sign-in after repeated failures for an email and client address", async () => {
+    const email = `ratelimit-${Date.now()}@test.local`;
+    const userId = await org.createUser("Rate limited user", email);
+    await org.db
+      .update(users)
+      .set({ passwordHash: await hashPassword("correct horse battery") })
+      .where(eq(users.id, userId));
+
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await expect(authenticate(org.db, email, "wrong password", "192.0.2.10")).rejects.toMatchObject({
+        code: "validation_failed",
+      });
+    }
+
+    await expect(
+      authenticate(org.db, email, "correct horse battery", "192.0.2.10"),
+    ).rejects.toMatchObject({ status: 429 });
+  });
+
   it("accepts the right password and rejects a wrong one", async () => {
     const hash = await hashPassword("correct horse battery");
     expect(await verifyPassword("correct horse battery", hash)).toBe(true);

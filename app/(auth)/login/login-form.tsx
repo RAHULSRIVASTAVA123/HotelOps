@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { signInAction } from "@/lib/actions/auth";
 import { idleForm } from "@/lib/actions/form-state";
@@ -25,6 +26,13 @@ export function LoginForm({
   const [state, action] = useActionState(signInAction, idleForm);
   const [email, setEmail] = useState(state.values?.email ?? "");
   const [password, setPassword] = useState("");
+  const router = useRouter();
+
+  useEffect(() => {
+    if (state.status === "success" && state.result?.destination) {
+      router.replace(state.result.destination);
+    }
+  }, [router, state.result, state.status]);
 
   return (
     <div className="space-y-4">

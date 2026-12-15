@@ -226,7 +226,7 @@ export default async function ResidentDetailPage({
           caption={`Billed ${resident.billingCycle}`}
         />
         <StatTile
-          label="In residence since"
+          label={resident.checkedInAt ? "In residence since" : "Joined on"}
           value={resident.joinedAt ? formatIsoDate(resident.joinedAt) : "—"}
           caption={
             resident.checkedInAt
@@ -269,7 +269,7 @@ export default async function ResidentDetailPage({
                     ) : (
                       ledger.rows.map((entry) => (
                         <TR key={entry.id}>
-                          <TD>{formatDateTime(entry.occurredAt, actor.org.timezone)}</TD>
+                          <TD>{formatTimestampDate(entry.occurredAt, actor.org.timezone)}</TD>
                           <TD>
                             <span className="block text-ink">{entry.description}</span>
                             <span className="text-[0.75rem] text-ink-subtle">

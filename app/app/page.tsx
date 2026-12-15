@@ -52,6 +52,7 @@ export default async function OverviewPage({
   const summary = await commandCentre(ctx, scope);
   const canSeeResidents = hasPerm(ctx, "resident:read");
   const canSeeFinance = hasPerm(ctx, "invoice:read");
+  const canSeeProperty = hasPerm(ctx, "property:read");
 
   const { arrivals } = canSeeResidents
     ? await arrivalsAndDepartures(ctx, scope)
@@ -180,23 +181,27 @@ export default async function OverviewPage({
       ) : null}
 
       <StatGrid>
-        <StatTile
-          label="Occupancy"
-          value={`${summary.occupancyPercent}%`}
-          caption={`${summary.capacity.occupied + summary.capacity.reserved} of ${
-            summary.capacity.beds - summary.capacity.unavailable
-          } sellable beds committed`}
-          tone="brand"
-          href="/app/rooms"
-          icon={<BedDouble className="h-4 w-4" aria-hidden="true" />}
-        />
-        <StatTile
-          label="Sellable now"
-          value={summary.sellableBeds}
-          caption={`${summary.capacity.unavailable} bed(s) held back for cleaning or repair`}
-          tone={summary.sellableBeds > 0 ? "success" : "neutral"}
-          href="/app/rooms?state=vacant"
-        />
+        {canSeeProperty ? (
+          <>
+            <StatTile
+              label="Occupancy"
+              value={`${summary.occupancyPercent}%`}
+              caption={`${summary.capacity.occupied + summary.capacity.reserved} of ${
+                summary.capacity.beds - summary.capacity.unavailable
+              } sellable beds committed`}
+              tone="brand"
+              href="/app/rooms"
+              icon={<BedDouble className="h-4 w-4" aria-hidden="true" />}
+            />
+            <StatTile
+              label="Sellable now"
+              value={summary.sellableBeds}
+              caption={`${summary.capacity.unavailable} bed(s) held back for cleaning or repair`}
+              tone={summary.sellableBeds > 0 ? "success" : "neutral"}
+              href="/app/rooms?state=vacant"
+            />
+          </>
+        ) : null}
         {canSeeResidents ? (
           <StatTile
             label="Arrivals due"
@@ -218,9 +223,13 @@ export default async function OverviewPage({
           />
         ) : null}
         <StatTile
-          label="Open complaints"
+          label={hasPerm(ctx, "ticket:read") ? "Open complaints" : "Assigned open jobs"}
           value={summary.tickets.open}
-          caption={`${summary.tickets.unassigned} unassigned · ${summary.tickets.resolvedThisWeek} resolved this week`}
+          caption={
+            hasPerm(ctx, "ticket:read")
+              ? `${summary.tickets.unassigned} unassigned · ${summary.tickets.resolvedThisWeek} resolved this week`
+              : `${summary.tickets.overdue} past response target`
+          }
           tone={summary.tickets.overdue > 0 ? "warning" : "neutral"}
           href="/app/maintenance"
           icon={<Wrench className="h-4 w-4" aria-hidden="true" />}
@@ -237,6 +246,7 @@ export default async function OverviewPage({
         ) : null}
       </StatGrid>
 
+      {canSeeProperty ? (
       <Card>
         <CardHeader
           title="Bed states"
@@ -267,6 +277,7 @@ export default async function OverviewPage({
           </p>
         </CardBody>
       </Card>
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-2">
         {canSeeResidents ? (

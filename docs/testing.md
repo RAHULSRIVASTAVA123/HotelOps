@@ -1,7 +1,8 @@
 # Testing
 
 ```bash
-npm test          # 167 tests, about 25 seconds
+npm test          # 188 unit and service tests
+npm run test:e2e  # Chromium browser flows
 npm run check     # typecheck, lint and tests
 ```
 
@@ -20,14 +21,20 @@ genuinely under test.
 
 | File | Tests | Covers |
 |---|---:|---|
-| `tests/domain/billing.test.ts` | 32 | Cycles, proration, late fees, payment allocation, settlement, notice dates |
+| `tests/domain/billing.test.ts` | 33 | Cycles, proration, late fees, payment allocation, settlement, notice dates |
 | `tests/domain/money-and-dates.test.ts` | 24 | Paise arithmetic, parsing and formatting, calendar helpers, CSV reading and writing |
 | `tests/services/allocation.test.ts` | 17 | Reservation, concurrency, check-in, transfer, hold expiry |
 | `tests/services/billing-and-payments.test.ts` | 30 | Billing runs, proration across a transfer, deposits, receipts, reversal, the gateway callback |
-| `tests/services/checkout.test.ts` | 14 | Notice, inspection, deductions, approval, refund |
-| `tests/services/permissions.test.ts` | 28 | The permission catalogue, property scope, record ownership, sessions, revocation |
+| `tests/services/checkout.test.ts` | 19 | Notice, inspection, deductions, approval, dispute reversal, refund |
+| `tests/services/permissions.test.ts` | 36 | The permission catalogue, route access, property scope, record ownership, sessions, lockout, revocation |
 | `tests/services/imports-and-notifications.test.ts` | 19 | Dry run, validation, applying an import, reminders, announcements, delivery |
+| `tests/services/operations-verification.test.ts` | 5 | Document upload and access, expense totals, report totals, staff invitation and revocation |
 | `tests/schema.test.ts` | 3 | Migrations apply once and are idempotent; reference data loads |
+| `tests/conventions.test.ts` | 2 | Project conventions |
+
+The eight Playwright tests cover staff sign-in, bed allocation, payment
+recording, resident portal sign-in, maintenance-role 403 responses, expense and
+finance CSV totals against the displayed figures, and layout at 375px and 768px.
 
 ## The acceptance criteria, asserted
 
@@ -79,9 +86,9 @@ role denial, record ownership, revoked sessions and expired sessions.
 
 Stated plainly rather than implied:
 
-- **No browser tests.** The screens were exercised by hand, across roles, at
-  phone and desktop widths. A Playwright suite covering sign-in, allocation,
-  payment and the portal is the obvious next addition.
+- **Not every page has a browser test.** Playwright covers the critical sign-in,
+  allocation, payment, portal, export and responsive flows; role-by-route access
+  and the additional service workflows are covered by automated service tests.
 - **No load testing.** The requirements ask for p95 under two seconds at 20,
   200 and 20,000 beds. Indexes are in place for the query patterns the screens
   use, and lists are paginated, but this is unmeasured.

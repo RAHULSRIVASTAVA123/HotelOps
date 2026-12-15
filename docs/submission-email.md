@@ -67,13 +67,13 @@ choices behind them, including the trade-offs I accepted.
 
 **Testing**
 
-167 tests (`npm test`), run against a real embedded Postgres so the database
-constraints are exercised rather than mocked. The acceptance criteria written
-into the requirements are asserted directly — concurrent allocation, a rerun
-billing cycle, a duplicate gateway callback, the 10,000-less-2,000 settlement
-example, an import dry run, cross-property denial. `docs/testing.md` lists the
-edge cases covered and is explicit about what is not covered (no browser tests,
-no load testing).
+188 unit and service tests (`npm test`), run against a real embedded Postgres,
+plus eight Playwright browser flows (`npm run test:e2e`). The tests cover
+concurrent allocation, a rerun billing cycle, a duplicate gateway callback,
+checkout settlement, import retries, role-by-route access, browser sign-in,
+allocation, payments, the resident portal, export totals and responsive
+layouts. `docs/testing.md` lists the edge cases covered and is explicit about
+what is not covered, including load testing.
 
 **What is simulated, and said so in the product**
 

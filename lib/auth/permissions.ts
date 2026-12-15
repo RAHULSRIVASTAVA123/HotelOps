@@ -70,6 +70,7 @@ export const PERMISSIONS = [
   "task:read_assigned",
   "announcement:read",
   "announcement:manage",
+  "announcement:delivery:read",
 
   // Administration
   "staff:read",
@@ -138,6 +139,7 @@ const OWNER_PERMISSIONS: Permission[] = [
   "task:manage",
   "announcement:read",
   "announcement:manage",
+  "announcement:delivery:read",
   "staff:read",
   "staff:manage",
   "audit:read",
@@ -187,6 +189,7 @@ const HOSTEL_ADMIN_PERMISSIONS: Permission[] = [
   "task:manage",
   "announcement:read",
   "announcement:manage",
+  "announcement:delivery:read",
   "staff:read",
   "subscription:read",
   "support:case_manage",
@@ -239,11 +242,9 @@ const ACCOUNTANT_PERMISSIONS: Permission[] = [
 ];
 
 const MAINTENANCE_PERMISSIONS: Permission[] = [
-  "property:read",
   "ticket:read_assigned",
   "ticket:update",
   "task:read_assigned",
-  "announcement:read",
 ];
 
 const HOUSEKEEPING_PERMISSIONS: Permission[] = [

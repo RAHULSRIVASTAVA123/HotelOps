@@ -281,6 +281,19 @@ describe("computeSettlement", () => {
     expect(settlement.refundablePaise).toBe(0);
     expect(settlement.payablePaise).toBe(500_000);
   });
+
+  it("returns advance credit separately from the deposit deduction", () => {
+    const settlement = computeSettlement({
+      depositHeldPaise: 1_200_000,
+      outstandingDuesPaise: -100_000,
+      deductionsPaise: 200_000,
+    });
+
+    expect(settlement.depositRefundPaise).toBe(1_000_000);
+    expect(settlement.advanceCreditPaise).toBe(100_000);
+    expect(settlement.refundablePaise).toBe(1_100_000);
+    expect(settlement.depositAppliedPaise).toBe(200_000);
+  });
 });
 
 describe("computeExitDate", () => {

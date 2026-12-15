@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -6,6 +6,7 @@ import {
   beds,
   checkoutDeductions,
   checkouts,
+  ledgerEntries,
   properties,
   refunds,
   residents,
@@ -29,7 +30,7 @@ import {
   type ServiceContext,
 } from "./context";
 import { isUniqueViolation } from "./db-errors";
-import { balanceFor, postLedgerEntry } from "./ledger";
+import { balanceFor, postLedgerEntry, reverseLedgerEntry } from "./ledger";
 
 export type Checkout = typeof checkouts.$inferSelect;
 export type CheckoutDeduction = typeof checkoutDeductions.$inferSelect;
@@ -172,6 +173,9 @@ export async function cancelNotice(
 
   if (checkout.status === "completed") {
     throw new ConflictError("This checkout is already settled and cannot be cancelled.");
+  }
+  if (checkout.approvedAt) {
+    throw new ConflictError("An approved settlement cannot be cancelled. Raise a dispute to reopen it.");
   }
   if (!reason.trim()) {
     throw new ValidationError("Give a reason for cancelling the notice.", {
@@ -331,10 +335,51 @@ export async function raiseDispute(
   }
 
   await withTransaction(ctx, async (tx) => {
-    await tx.db
+    const [disputed] = await tx.db
       .update(checkouts)
       .set({ status: "disputed", disputeNote: note, approvedAt: null, approvedBy: null })
-      .where(eq(checkouts.id, checkoutId));
+      .where(
+        and(
+          eq(checkouts.id, checkoutId),
+          eq(checkouts.status, checkout.status),
+          checkout.approvedAt
+            ? eq(checkouts.approvedAt, checkout.approvedAt)
+            : isNull(checkouts.approvedAt),
+        ),
+      )
+      .returning({ id: checkouts.id });
+    if (!disputed) throw new ConflictError("This settlement changed. Refresh and try again.");
+
+    if (checkout.approvedAt) {
+      const reversedEntries = await tx.db
+        .select({ entryId: ledgerEntries.reversesEntryId })
+        .from(ledgerEntries)
+        .where(
+          and(
+            eq(ledgerEntries.sourceTable, "checkouts"),
+            eq(ledgerEntries.sourceId, checkoutId),
+            eq(ledgerEntries.type, "reversal"),
+            isNotNull(ledgerEntries.reversesEntryId),
+          ),
+        );
+      const alreadyReversed = new Set(reversedEntries.map((entry) => entry.entryId));
+      const approvalEntries = await tx.db
+        .select({ id: ledgerEntries.id })
+        .from(ledgerEntries)
+        .where(
+          and(
+            eq(ledgerEntries.sourceTable, "checkouts"),
+            eq(ledgerEntries.sourceId, checkoutId),
+            inArray(ledgerEntries.type, ["adjustment", "deposit_out"]),
+            isNull(ledgerEntries.reversesEntryId),
+          ),
+        );
+      for (const entry of approvalEntries) {
+        if (!alreadyReversed.has(entry.id)) {
+          await reverseLedgerEntry(tx, entry.id, "Settlement reopened after a dispute");
+        }
+      }
+    }
 
     await recordAudit(tx, {
       action: "checkout.disputed",
@@ -351,9 +396,7 @@ export async function raiseDispute(
 /**
  * Approves the settlement (FR-10).
  *
- * This is the point where money moves on paper: deductions become charges, the
- * deposit is applied to what is owed, and what remains becomes refundable. A
- * disputed settlement cannot be approved until the dispute is resolved.
+ * A disputed settlement cannot be approved until the dispute is resolved.
  */
 export async function approveSettlement(
   ctx: ServiceContext,
@@ -376,14 +419,27 @@ export async function approveSettlement(
   }
   if (checkout.approvedAt) return checkout;
 
-  const deductions = await ctx.db
-    .select()
-    .from(checkoutDeductions)
-    .where(eq(checkoutDeductions.checkoutId, checkoutId));
-
   return withTransaction(ctx, async (tx) => {
-    // Deductions are posted as charges so they appear on the resident's
-    // statement with their reason, not as a silent reduction of the refund.
+    const balance = await balanceFor(tx.db, checkout.residentId);
+    const deductions = await tx.db
+      .select()
+      .from(checkoutDeductions)
+      .where(eq(checkoutDeductions.checkoutId, checkoutId));
+    const deductionsPaise = deductions.reduce((total, row) => total + row.amountPaise, 0);
+    const settlement = computeSettlement({
+      depositHeldPaise: balance.depositHeldPaise,
+      outstandingDuesPaise: balance.duesPaise,
+      deductionsPaise,
+    });
+
+    if (
+      settlement.refundablePaise > 0 &&
+      checkout.inspectedBy !== null &&
+      checkout.inspectedBy === tx.actor.userId
+    ) {
+      throw new ConflictError("A different staff member must approve a refundable settlement.");
+    }
+
     for (const deduction of deductions) {
       await postLedgerEntry(tx, {
         residentId: checkout.residentId,
@@ -397,19 +453,12 @@ export async function approveSettlement(
       });
     }
 
-    const balance = await balanceFor(tx.db, checkout.residentId);
-    const settlement = computeSettlement({
-      depositHeldPaise: balance.depositHeldPaise,
-      outstandingDuesPaise: balance.duesPaise,
-      deductionsPaise: 0,
-    });
-
     if (settlement.depositAppliedPaise > 0) {
       await postLedgerEntry(tx, {
         residentId: checkout.residentId,
         propertyId: checkout.propertyId,
         type: "deposit_out",
-        description: "Deposit applied to dues and deductions",
+        description: "Deposit applied to dues and checkout deductions",
         debitPaise: settlement.depositAppliedPaise,
         isDeposit: true,
         sourceTable: "checkouts",
@@ -433,8 +482,8 @@ export async function approveSettlement(
         approvedBy: ctx.actor.userId,
         approvedAt: ctx.now,
         depositPaise: balance.depositHeldPaise,
-        duesPaise: settlement.outstandingDuesPaise,
-        deductionsPaise: deductions.reduce((total, row) => total + row.amountPaise, 0),
+        duesPaise: balance.duesPaise,
+        deductionsPaise,
         refundablePaise: settlement.refundablePaise,
         inspectionNote: note
           ? `${checkout.inspectionNote ?? ""}\nApproval note: ${note}`.trim()
@@ -451,7 +500,10 @@ export async function approveSettlement(
       reason: note ?? null,
       after: {
         depositPaise: balance.depositHeldPaise,
+        duesPaise: balance.duesPaise,
         depositAppliedPaise: settlement.depositAppliedPaise,
+        depositRefundPaise: settlement.depositRefundPaise,
+        advanceCreditRefundPaise: settlement.advanceCreditPaise,
         refundablePaise: settlement.refundablePaise,
         payablePaise: settlement.payablePaise,
       },
@@ -503,17 +555,25 @@ export async function completeCheckout(
     throw new ConflictError("Approve the settlement before completing the checkout.");
   }
 
-  const balance = await balanceFor(ctx.db, checkout.residentId);
-  const refundPaise = Math.max(balance.depositHeldPaise, 0);
-
-  if (refundPaise > checkout.refundablePaise) {
-    throw new ConflictError(
-      "The refundable amount changed after approval. Re-approve the settlement before paying.",
-    );
-  }
+  const settlement = computeSettlement({
+    depositHeldPaise: checkout.depositPaise,
+    outstandingDuesPaise: checkout.duesPaise,
+    deductionsPaise: checkout.deductionsPaise,
+  });
+  const refundPaise = checkout.refundablePaise;
 
   try {
     return await withTransaction(ctx, async (tx) => {
+      const balance = await balanceFor(tx.db, checkout.residentId);
+      if (
+        balance.depositHeldPaise !== settlement.depositRefundPaise ||
+        balance.duesPaise !== settlement.payablePaise - settlement.advanceCreditPaise
+      ) {
+        throw new ConflictError(
+          "The resident balance changed after approval. Re-approve the settlement before paying.",
+        );
+      }
+
       if (refundPaise > 0) {
         await tx.db.insert(refunds).values({
           orgId: ctx.actor.orgId,
@@ -527,17 +587,31 @@ export async function completeCheckout(
           processedAt: ctx.now,
         });
 
-        await postLedgerEntry(tx, {
-          residentId: checkout.residentId,
-          propertyId: checkout.propertyId,
-          type: "refund",
-          description: `Deposit refunded by ${data.method}`,
-          debitPaise: refundPaise,
-          isDeposit: true,
-          sourceTable: "checkouts",
-          sourceId: checkoutId,
-          reason: data.reference || undefined,
-        });
+        if (settlement.depositRefundPaise > 0) {
+          await postLedgerEntry(tx, {
+            residentId: checkout.residentId,
+            propertyId: checkout.propertyId,
+            type: "refund",
+            description: `Deposit refunded by ${data.method}`,
+            debitPaise: settlement.depositRefundPaise,
+            isDeposit: true,
+            sourceTable: "checkouts",
+            sourceId: checkoutId,
+            reason: data.reference || undefined,
+          });
+        }
+        if (settlement.advanceCreditPaise > 0) {
+          await postLedgerEntry(tx, {
+            residentId: checkout.residentId,
+            propertyId: checkout.propertyId,
+            type: "refund",
+            description: `Advance credit refunded by ${data.method}`,
+            debitPaise: settlement.advanceCreditPaise,
+            sourceTable: "checkouts",
+            sourceId: checkoutId,
+            reason: data.reference || undefined,
+          });
+        }
       }
 
       const [allocation] = await tx.db
@@ -748,8 +822,16 @@ export async function getCheckoutDetail(
   const balance = await balanceFor(ctx.db, checkout.residentId);
   const deductionsTotal =
     checkout.status === "approved" || checkout.status === "completed"
-      ? 0
+      ? checkout.deductionsPaise
       : deductions.reduce((total, item) => total + item.amountPaise, 0);
+  const settled = checkout.status === "approved" || checkout.status === "completed";
+  const depositHeldPaise = settled ? checkout.depositPaise : balance.depositHeldPaise;
+  const duesPaise = settled ? checkout.duesPaise : balance.duesPaise;
+  const settlement = computeSettlement({
+    depositHeldPaise,
+    outstandingDuesPaise: duesPaise,
+    deductionsPaise: deductionsTotal,
+  });
 
   return {
     checkout,
@@ -758,16 +840,15 @@ export async function getCheckoutDetail(
     propertyName: row?.propertyName ?? "",
     roomCode: row?.roomCode ?? null,
     bedLabel: row?.bedLabel ?? null,
-    duesPaise: balance.duesPaise,
-    depositHeldPaise: balance.depositHeldPaise,
+    duesPaise,
+    depositHeldPaise,
     refundPaise: refund?.amountPaise ?? null,
     deductions,
     refund: refund ?? null,
-    settlement: computeSettlement({
-      depositHeldPaise: balance.depositHeldPaise,
-      outstandingDuesPaise: balance.duesPaise,
-      deductionsPaise: deductionsTotal,
-    }),
+    settlement:
+      settled && checkout.refundablePaise !== settlement.refundablePaise
+        ? { ...settlement, refundablePaise: checkout.refundablePaise }
+        : settlement,
     noticePeriodMet:
       checkout.requestedExitDate >= addDays(checkout.noticeAt.toISOString().slice(0, 10), checkout.noticePeriodDays),
   };

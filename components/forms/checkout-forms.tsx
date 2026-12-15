@@ -206,6 +206,7 @@ export function ApproveSettlementForm({
   checkoutId,
   depositPaise,
   duesPaise,
+  advanceCreditPaise,
   deductionsPaise,
   refundablePaise,
   payablePaise,
@@ -213,6 +214,7 @@ export function ApproveSettlementForm({
   checkoutId: string;
   depositPaise: number;
   duesPaise: number;
+  advanceCreditPaise: number;
   deductionsPaise: number;
   refundablePaise: number;
   payablePaise: number;
@@ -233,6 +235,12 @@ export function ApproveSettlementForm({
           <dt className="text-ink-muted">Outstanding dues</dt>
           <dd className="tabular text-ink">− {formatPaise(duesPaise)}</dd>
         </div>
+        {advanceCreditPaise > 0 ? (
+          <div className="flex justify-between">
+            <dt className="text-ink-muted">Advance credit to return</dt>
+            <dd className="tabular text-ink">{formatPaise(advanceCreditPaise)}</dd>
+          </div>
+        ) : null}
         <div className="flex justify-between">
           <dt className="text-ink-muted">Deductions claimed</dt>
           <dd className="tabular text-ink">− {formatPaise(deductionsPaise)}</dd>
@@ -246,8 +254,8 @@ export function ApproveSettlementForm({
       </dl>
 
       <FormAlert tone="info">
-        Approving posts the deductions to the resident&apos;s statement and applies the deposit to
-        anything owed. The figures stop moving after this.
+        Deductions are covered by the deposit liability. Any remaining advance credit is returned
+        separately. The figures stop moving after approval.
       </FormAlert>
 
       <TextArea

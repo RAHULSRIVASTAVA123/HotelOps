@@ -22,7 +22,7 @@ import { getDatabaseHandle, getDb } from "@/lib/db";
 import { authenticate, registerOrganization } from "@/lib/services/accounts";
 import type { OrgMode } from "@/lib/domain/enums";
 
-import { toFormState, type FormState } from "./form-state";
+import { successForm, toFormState, type FormState } from "./form-state";
 
 const SECURE = process.env.NODE_ENV === "production";
 
@@ -59,9 +59,14 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     const db = await getDb();
+    const requestHeaders = await headers();
+    const forwardedAddresses = requestHeaders.get("x-forwarded-for")?.split(",");
+    const clientAddress =
+      requestHeaders.get("x-real-ip")?.trim() ??
+      forwardedAddresses?.at(-1)?.trim();
 
-    const { userId } = await authenticate(db, email, password);
-    const userAgent = (await headers()).get("user-agent");
+    const { userId } = await authenticate(db, email, password, clientAddress);
+    const userAgent = requestHeaders.get("user-agent");
     const { token } = await createSession(db, userId, userAgent);
     await setSessionCookie(token);
 
@@ -75,7 +80,7 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     return toFormState(error, formData);
   }
 
-  redirect(destination);
+  return successForm("Signed in.", { destination });
 }
 
 export async function signUpAction(_prev: FormState, formData: FormData): Promise<FormState> {

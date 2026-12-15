@@ -1,5 +1,5 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { cookies, headers } from "next/headers";
+import { forbidden, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/app-shell";
@@ -11,6 +11,7 @@ import {
 import { GlobalSearch } from "@/components/global-search";
 import { getActor } from "@/lib/auth/context";
 import { ROLE_LABELS } from "@/lib/domain/enums";
+import { canAccessManagementPath } from "@/lib/auth/page-access";
 import { visibleNav } from "@/lib/nav";
 
 export default async function ManagementLayout({ children }: { children: ReactNode }) {
@@ -24,6 +25,8 @@ export default async function ManagementLayout({ children }: { children: ReactNo
   if (actor.membership.role === "resident" || actor.membership.role === "guardian") {
     redirect("/portal");
   }
+  const pathname = (await headers()).get("x-hostelops-pathname");
+  if (pathname && !canAccessManagementPath(actor.membership.role, pathname)) forbidden();
 
   const theme = (await cookies()).get("hostelops_theme")?.value;
   const nav = visibleNav(actor.permissions as Set<string>);

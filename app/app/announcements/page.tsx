@@ -25,10 +25,11 @@ export default async function AnnouncementsPage() {
     return <EmptyState title="No property selected" description="Choose a property first." />;
   }
 
+  const canReadDeliveryLog = hasPerm(ctx, "announcement:delivery:read");
   const [property, announcements, log] = await Promise.all([
     getProperty(ctx, propertyId),
     listAnnouncements(ctx),
-    listDeliveryLog(ctx, 40),
+    canReadDeliveryLog ? listDeliveryLog(ctx, 40) : Promise.resolve([]),
   ]);
 
   const canSend = hasPerm(ctx, "announcement:manage");
@@ -119,62 +120,64 @@ export default async function AnnouncementsPage() {
         )}
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Delivery log"
-          description="Each message and what happened to it. Email and WhatsApp have no provider connected in this build, so they are recorded as sent through the simulated channel; a missing address is recorded as a failure."
-        />
-        {log.length === 0 ? (
-          <CardBody className="text-[0.8125rem] text-ink-muted">Nothing sent yet.</CardBody>
-        ) : (
-          <TableWrap>
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Recipient</TH>
-                  <TH>Subject</TH>
-                  <TH>Channel</TH>
-                  <TH>Status</TH>
-                  <TH>When</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {log.map((entry) => (
-                  <TR key={entry.id}>
-                    <TD>{entry.residentName ?? entry.userName ?? "—"}</TD>
-                    <TD>
-                      {entry.subject}
-                      <span className="block text-[0.75rem] text-ink-subtle">{entry.template}</span>
-                    </TD>
-                    <TD>{NOTIFICATION_CHANNEL_LABELS[entry.channel]}</TD>
-                    <TD>
-                      <Badge
-                        tone={
-                          entry.status === "sent"
-                            ? "success"
-                            : entry.status === "failed"
-                              ? "danger"
-                              : "info"
-                        }
-                      >
-                        {entry.status}
-                      </Badge>
-                      {entry.failureReason ? (
-                        <span className="block text-[0.75rem] text-danger">
-                          {entry.failureReason}
-                        </span>
-                      ) : null}
-                    </TD>
-                    <TD>
-                      {formatDateTime(entry.sentAt ?? entry.scheduledFor, actor.org.timezone)}
-                    </TD>
+      {canReadDeliveryLog ? (
+        <Card>
+          <CardHeader
+            title="Delivery log"
+            description="Each message and what happened to it. Email and WhatsApp have no provider connected in this build, so they are recorded as sent through the simulated channel; a missing address is recorded as a failure."
+          />
+          {log.length === 0 ? (
+            <CardBody className="text-[0.8125rem] text-ink-muted">Nothing sent yet.</CardBody>
+          ) : (
+            <TableWrap>
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Recipient</TH>
+                    <TH>Subject</TH>
+                    <TH>Channel</TH>
+                    <TH>Status</TH>
+                    <TH>When</TH>
                   </TR>
-                ))}
-              </TBody>
-            </Table>
-          </TableWrap>
-        )}
-      </Card>
+                </THead>
+                <TBody>
+                  {log.map((entry) => (
+                    <TR key={entry.id}>
+                      <TD>{entry.residentName ?? entry.userName ?? "—"}</TD>
+                      <TD>
+                        {entry.subject}
+                        <span className="block text-[0.75rem] text-ink-subtle">{entry.template}</span>
+                      </TD>
+                      <TD>{NOTIFICATION_CHANNEL_LABELS[entry.channel]}</TD>
+                      <TD>
+                        <Badge
+                          tone={
+                            entry.status === "sent"
+                              ? "success"
+                              : entry.status === "failed"
+                                ? "danger"
+                                : "info"
+                          }
+                        >
+                          {entry.status}
+                        </Badge>
+                        {entry.failureReason ? (
+                          <span className="block text-[0.75rem] text-danger">
+                            {entry.failureReason}
+                          </span>
+                        ) : null}
+                      </TD>
+                      <TD>
+                        {formatDateTime(entry.sentAt ?? entry.scheduledFor, actor.org.timezone)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableWrap>
+          )}
+        </Card>
+      ) : null}
     </div>
   );
 }

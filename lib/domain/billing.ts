@@ -247,6 +247,8 @@ export interface SettlementResult {
   depositHeldPaise: number;
   outstandingDuesPaise: number;
   deductionsPaise: number;
+  advanceCreditPaise: number;
+  depositRefundPaise: number;
   /** Amount to return to the resident. */
   refundablePaise: number;
   /** Amount the resident still owes after the deposit is used up. */
@@ -262,16 +264,20 @@ export interface SettlementResult {
 export function computeSettlement(input: SettlementInput): SettlementResult {
   const deposit = Math.max(input.depositHeldPaise, 0);
   const dues = Math.max(input.outstandingDuesPaise, 0);
+  const advanceCredit = Math.max(-input.outstandingDuesPaise, 0);
   const deductions = Math.max(input.deductionsPaise, 0);
 
   const claims = dues + deductions;
   const depositApplied = Math.min(deposit, claims);
+  const depositRefund = Math.max(deposit - claims, 0);
 
   return {
     depositHeldPaise: deposit,
     outstandingDuesPaise: dues,
     deductionsPaise: deductions,
-    refundablePaise: Math.max(deposit - claims, 0),
+    advanceCreditPaise: advanceCredit,
+    depositRefundPaise: depositRefund,
+    refundablePaise: depositRefund + advanceCredit,
     payablePaise: Math.max(claims - deposit, 0),
     depositAppliedPaise: depositApplied,
   };

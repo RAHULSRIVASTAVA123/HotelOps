@@ -21,7 +21,7 @@ import {
   resolveCycle,
   type CyclePeriod,
 } from "@/lib/domain/billing";
-import { addDays, type IsoDate } from "@/lib/domain/dates";
+import { addDays, maxDate, type IsoDate } from "@/lib/domain/dates";
 import {
   INVOICE_LINE_KINDS,
   type BillingCycle,
@@ -396,7 +396,17 @@ export async function runBillingCycle(
           periodStart: residentPeriod.periodStart,
           periodEnd: residentPeriod.periodEnd,
           issueDate: residentPeriod.issueDate,
-          dueDate: residentPeriod.dueDate,
+          dueDate: maxDate(
+            residentPeriod.dueDate,
+            addDays(
+              segments.reduce(
+                (earliest, segment) =>
+                  segment.startDate < earliest ? segment.startDate : earliest,
+                segments[0].startDate,
+              ),
+              property.graceDays,
+            ),
+          ),
           lines: draft,
           billingRunId: runId,
         });
