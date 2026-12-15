@@ -126,17 +126,46 @@ test("expense and finance exports match the totals shown on screen", async ({ pa
   );
 });
 
+const responsiveRoutes = [
+  "/app",
+  "/app/announcements",
+  "/app/checkouts",
+  "/app/finance/expenses",
+  "/app/finance/invoices",
+  "/app/finance/payments",
+  "/app/maintenance",
+  "/app/reports",
+  "/app/residents",
+  "/app/rooms",
+  "/app/search",
+  "/app/staff",
+  "/app/import",
+  "/app/settings",
+  "/app/settings/audit",
+  "/app/settings/plan",
+  "/app/settings/properties",
+  "/app/settings/sessions",
+];
+
 for (const width of [375, 768]) {
   test(`management pages fit a ${width}px viewport`, async ({ page }) => {
+    test.setTimeout(120_000);
     await signIn(page, ownerEmail);
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/app/residents");
 
-    await expect(page.getByRole("heading", { name: "Residents", exact: true })).toBeVisible();
-    const overflows = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    );
-    expect(overflows).toBe(false);
+    for (const route of responsiveRoutes) {
+      await page.goto(route);
+      await expect(page.getByRole("main")).toBeVisible();
+      const layout = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        if (!main) throw new Error("Management page has no main content.");
+        return { contentWidth: main.scrollWidth, viewportWidth: main.clientWidth };
+      });
+      expect(
+        layout.contentWidth > layout.viewportWidth,
+        `${route} overflows at ${width}px`,
+      ).toBe(false);
+    }
   });
 }
 
